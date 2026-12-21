@@ -232,7 +232,8 @@ public class InAppWebViewClientCompat extends WebViewClientCompat {
 
     // WebView not storing cookies reliable to local device storage
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-      CookieManager.getInstance().flush();
+      // Sync Player patch: flush off the main thread (see CookieFlusher).
+      CookieFlusher.flushAsync();
     } else {
       CookieSyncManager.getInstance().sync();
     }
