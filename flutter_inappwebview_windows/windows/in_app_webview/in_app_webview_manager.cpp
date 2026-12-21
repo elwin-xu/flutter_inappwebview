@@ -20,6 +20,7 @@ namespace flutter_inappwebview_plugin
     : plugin(plugin),
     ChannelDelegate(plugin->registrar->messenger(), InAppWebViewManager::METHOD_CHANNEL_NAME)
   {
+    ++instance_count_;
     if (!rohelper_) {
       rohelper_ = std::make_unique<rx::RoHelper>(RO_INIT_SINGLETHREADED);
 
@@ -243,5 +244,14 @@ namespace flutter_inappwebview_plugin
     windowWebViews.clear();
     UnregisterClass(windowClass_.lpszClassName, nullptr);
     plugin = nullptr;
+    if (--instance_count_ == 0) {
+      // Release static WinRT/DirectComposition objects before DllMain(DLL_PROCESS_DETACH), when CoreMessaging/COM
+      // teardown is already underway and compositor_->Release() access-violates in dcomp/coremessaging/ucrtbase.
+      compositor_ = nullptr;
+      graphics_context_.reset();
+      dispatcher_queue_controller_ = nullptr;
+      rohelper_.reset();
+      valid_ = false;
+    }
   }
 }
