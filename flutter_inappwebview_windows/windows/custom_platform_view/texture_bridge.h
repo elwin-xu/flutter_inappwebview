@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -69,8 +70,19 @@ namespace flutter_inappwebview_plugin
     EventRegistrationToken on_frame_arrived_token_ = {};
 
     virtual void StopInternal();
+    virtual void OnCapturedFrame(winrt::com_ptr<ID3D11Texture2D> src_texture)
+    {
+      last_frame_ = std::move(src_texture);
+    }
     void OnFrameArrived();
     bool ShouldDropFrame();
+
+    // Guards free-threaded FrameArrived callbacks against racing with ~TextureBridge().
+    struct CallbackGate {
+      std::mutex mutex;
+      bool alive = true;
+    };
+    std::shared_ptr<CallbackGate> callback_gate_ = std::make_shared<CallbackGate>();
 
     // corresponds to DXGI_FORMAT_B8G8R8A8_UNORM
     static constexpr auto kPixelFormat = ABI::Windows::Graphics::DirectX::

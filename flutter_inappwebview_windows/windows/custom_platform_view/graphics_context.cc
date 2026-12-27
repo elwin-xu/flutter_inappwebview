@@ -1,5 +1,7 @@
 #include "graphics_context.h"
 
+#include <d3d11_4.h>
+
 #include "util/d3dutil.h"
 #include "util/direct3d11.interop.h"
 
@@ -10,6 +12,10 @@ namespace flutter_inappwebview_plugin
     device_ = CreateD3DDevice();
     if (!device_) {
       return;
+    }
+
+    if (auto multithread = device_.try_as<ID3D11Multithread>()) {
+      multithread->SetMultithreadProtected(TRUE);
     }
 
     device_->GetImmediateContext(device_context_.put());

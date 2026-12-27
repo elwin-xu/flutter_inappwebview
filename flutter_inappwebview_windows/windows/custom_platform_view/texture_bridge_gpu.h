@@ -16,12 +16,15 @@ namespace flutter_inappwebview_plugin
 
   protected:
     void StopInternal() override;
+    void OnCapturedFrame(winrt::com_ptr<ID3D11Texture2D> src_texture) override;
 
   private:
     FlutterDesktopGpuSurfaceDescriptor surface_descriptor_ = {};
     Size surface_size_ = { 0, 0 };
+    winrt::com_ptr<ID3D11Texture2D> back_surface_{ nullptr };
     winrt::com_ptr<ID3D11Texture2D> surface_{ nullptr };
     winrt::com_ptr<IDXGIResource> dxgi_surface_;
+    bool has_new_frame_ = false;
 
     void ProcessFrame(winrt::com_ptr<ID3D11Texture2D> src_texture);
     void EnsureSurface(uint32_t width, uint32_t height);

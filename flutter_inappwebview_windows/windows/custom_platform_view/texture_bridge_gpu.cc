@@ -16,6 +16,11 @@ namespace flutter_inappwebview_plugin
       kFlutterDesktopPixelFormatNone;  // no format required for DXGI surfaces
   }
 
+  void TextureBridgeGpu::OnCapturedFrame(winrt::com_ptr<ID3D11Texture2D> src_texture)
+  {
+    ProcessFrame(std::move(src_texture));
+  }
+
   void TextureBridgeGpu::ProcessFrame(
     winrt::com_ptr<ID3D11Texture2D> src_texture)
   {
@@ -26,16 +31,18 @@ namespace flutter_inappwebview_plugin
     const auto height = desc.Height;
 
     EnsureSurface(width, height);
+    if (!back_surface_) {
+      return;
+    }
 
     auto device_context = graphics_context_->d3d_device_context();
-
-    device_context->CopyResource(surface_.get(), src_texture.get());
-    device_context->Flush();
+    device_context->CopyResource(back_surface_.get(), src_texture.get());
+    has_new_frame_ = true;
   }
 
   void TextureBridgeGpu::EnsureSurface(uint32_t width, uint32_t height)
   {
-    if (!surface_ || surface_size_.width != width ||
+    if (!surface_ || !back_surface_ || surface_size_.width != width ||
       surface_size_.height != height) {
       D3D11_TEXTURE2D_DESC dstDesc = {};
       dstDesc.ArraySize = 1;
@@ -51,9 +58,19 @@ namespace flutter_inappwebview_plugin
       dstDesc.Usage = D3D11_USAGE_DEFAULT;
 
       surface_ = nullptr;
+      dxgi_surface_ = nullptr;
       if (!SUCCEEDED(graphics_context_->d3d_device()->CreateTexture2D(
         &dstDesc, nullptr, surface_.put()))) {
         std::cerr << "Creating intermediate texture failed" << std::endl;
+        return;
+      }
+
+      dstDesc.MiscFlags = 0;
+      back_surface_ = nullptr;
+      if (!SUCCEEDED(graphics_context_->d3d_device()->CreateTexture2D(
+        &dstDesc, nullptr, back_surface_.put()))) {
+        std::cerr << "Creating back texture failed" << std::endl;
+        surface_ = nullptr;
         return;
       }
 
@@ -81,18 +98,19 @@ namespace flutter_inappwebview_plugin
   {
     const std::lock_guard<std::mutex> lock(mutex_);
 
-    if (!is_running_) {
+    if (!is_running_ || !surface_) {
       return nullptr;
     }
 
-    if (last_frame_) {
-      ProcessFrame(last_frame_);
+    if (has_new_frame_ && back_surface_) {
+      auto device_context = graphics_context_->d3d_device_context();
+      device_context->CopyResource(surface_.get(), back_surface_.get());
+      device_context->Flush();
+      has_new_frame_ = false;
     }
 
-    if (surface_) {
-      // Gets released in the SurfaceDescriptor's release callback.
-      surface_->AddRef();
-    }
+    // Gets released in the SurfaceDescriptor's release callback.
+    surface_->AddRef();
 
     return &surface_descriptor_;
   }
@@ -103,6 +121,10 @@ namespace flutter_inappwebview_plugin
 
     // For some reason, the destination surface needs to be recreated upon
     // resuming. Force |EnsureSurface| to create a new one by resetting it here.
+    has_new_frame_ = false;
+    back_surface_ = nullptr;
     surface_ = nullptr;
+    dxgi_surface_ = nullptr;
+    surface_size_ = { 0, 0 };
   }
 }

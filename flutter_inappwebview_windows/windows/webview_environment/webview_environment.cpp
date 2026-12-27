@@ -98,5 +98,11 @@ namespace flutter_inappwebview_plugin
   WebViewEnvironment::~WebViewEnvironment()
   {
     debugLog("dealloc WebViewEnvironment");
+    if (webViewController_) {
+      failedLog(webViewController_->Close());
+    }
+    webView_ = nullptr;
+    webViewController_ = nullptr;
+    environment_ = nullptr;
   }
 }
